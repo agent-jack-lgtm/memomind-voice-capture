@@ -1,0 +1,352 @@
+From 0e2a03fce0f34a0206d08b9b2dd486ae66102cff Mon Sep 17 00:00:00 2001
+From: agent-jack-lgtm <316074890+agent-jack-lgtm@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 23:45:07 +0800
+Subject: [PATCH] Add MemoMind Voice Capture 0.1.0 native display POC
+
+Co-Authored-By: Paperclip <noreply@paperclip.ing>
+---
+ .../examples/memomind-voice-capture/README.md | 82 +++++++++++++++++++
+ .../examples/memomind-voice-capture/call_ui.h | 62 ++++++++++++++
+ .../memomind-voice-capture/manifest.json      |  7 ++
+ .../memomind-voice-capture.c                  | 75 +++++++++++++++++
+ validation/reh22/lifecycle.c                  | 74 +++++++++++++++++
+ 5 files changed, 300 insertions(+)
+ create mode 100644 GlassSDK/examples/memomind-voice-capture/README.md
+ create mode 100644 GlassSDK/examples/memomind-voice-capture/call_ui.h
+ create mode 100644 GlassSDK/examples/memomind-voice-capture/manifest.json
+ create mode 100644 GlassSDK/examples/memomind-voice-capture/memomind-voice-capture.c
+ create mode 100644 validation/reh22/lifecycle.c
+
+diff --git a/GlassSDK/examples/memomind-voice-capture/README.md b/GlassSDK/examples/memomind-voice-capture/README.md
+new file mode 100644
+index 0000000..d1f4668
+--- /dev/null
++++ b/GlassSDK/examples/memomind-voice-capture/README.md
+@@ -0,0 +1,82 @@
++# MemoMind Voice Capture 0.1.0
++
++Standalone native GlassSDK display proof of concept. Displays `Hello World` above
++`SDK Ready` using Host LVGL. No phone plugin, microphone, backend, network,
++recording, sensor, storage, or Bluetooth calls. App identity:
++`com.rehoboam.memomind-voice-capture`.
++
++The native GMP manifest and header require a positive uint32 package `version`.
++The first build uses native revision `1`; `version_name: "0.1.0"` records the
++application's semantic version as supplemental manifest metadata. The SDK does
++not define semantic-version encoding, and Studio may display revision `1`.
++No changes to the official package format or ABI are made.
++
++Based on the official `lvgl_ui` example. Entry validates Host/LVGL ABI, descriptor
++capacity, and required functions. UI is created only on start, partial failures
++clean up immediately, stop removes children without deleting the Host root, and
++the optional system-event helper yields visibility to telephone UI. On firmware
++without that optional extension, the two labels remain visible as in SDK examples.
++Objects align relative to the Host root, without fixed display dimensions.
++
++## Build from repository root (Linux/macOS)
++
++Requires Python 3.8+ with venv support, internet for the first dependency/toolchain
++installation, and the complete official SDK repository layout.
++
++```sh
++python3 -m venv .venv-reh22
++.venv-reh22/bin/python -m pip install -r GlassSDK/build-host/tools/requirements-review.txt
++.venv-reh22/bin/python GlassSDK/build.py build --example lvgl_ui
++.venv-reh22/bin/python GlassSDK/build.py build --example memomind-voice-capture
++```
++
++On Windows PowerShell, create the venv with `py -m venv .venv-reh22` and use
++`.venv-reh22\Scripts\python.exe` instead. The SDK automatically installs pinned
++CMake, Ninja and RISC-V GCC as needed. It verifies downloaded toolchain hashes;
++no insecure-download option is used.
++
++Output: `GlassSDK/build-host/.build/memomind-voice-capture/`, containing
++`memomind-voice-capture.gmp`, `.review.json`, and `.review-source.enc`.
++Keep this matching set together. Review encryption is not review approval.
++
++Targeted lifecycle checks on Linux with system GCC:
++
++```sh
++gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
++  -I GlassSDK/include validation/reh22/lifecycle.c -o /tmp/reh22-lifecycle
++/tmp/reh22-lifecycle
++```
++
++These are native mock-Host checks, not RV32 simulation or physical-device proof.
++
++## Desktop Studio and physical installation
++
++Read `Studio/README.md`, `GlassSDK/docs/INSTALLATION.md` and
++`PhoneSDK/docs/web-plugin/lan-install.md` at the pinned SDK revision.
++This checkout includes Windows x64 EXE and macOS Universal DMG. Linux Studio is
++only a placeholder; the official GitHub releases API returned no releases during
++this run. No simulator screenshot, runtime validation, official developer-app ZIP,
++installation QR or physical verification has been produced yet.
++
++On an available Windows/macOS host, start the official Studio application,
++Import workspace (repository root), refresh and select MemoMind Voice Capture.
++Disable/clear the phone component. Verify both labels, runtime logs and stop/start,
++then save a screenshot. Studio owns official developer-app ZIP export and QR.
++A source/build handoff ZIP is not that installation ZIP.
++
++The human CEO must perform account login and OTP only within the official
++MemoMind interface. Current public installation docs specify official App >
++Settings > Memo Lab > Developer Workbench > Scan to open app, but do not establish
++this account's whitelist eligibility, exact login screen, or device authorization.
++Confirm these in the installed App; do not bypass missing permissions.
++Record App/firmware versions and redacted authorization evidence, never secrets.
++
++Phone and Studio host must share a trusted LAN; the App must actively connect to
++the glasses. Studio QR uses `mmapp+tcp://<LAN-IP>:<port>`, preferring port 18765 and
++falling back to an available port. Use Studio's actual QR/address. There is no
++published fixed expiry: availability depends on Studio running, current package
++selection, address/port and LAN reachability. Do not expose this unauthenticated
++TCP service publicly. Confirm reachability from the CEO's phone during import.
++
++After official import/install, the CEO must confirm that both labels appear on
++physical glasses. Final POC acceptance remains on REH-21. No v0.2 work is included.
+diff --git a/GlassSDK/examples/memomind-voice-capture/call_ui.h b/GlassSDK/examples/memomind-voice-capture/call_ui.h
+new file mode 100644
+index 0000000..c887d95
+--- /dev/null
++++ b/GlassSDK/examples/memomind-voice-capture/call_ui.h
+@@ -0,0 +1,62 @@
++#ifndef EXAMPLE_CALL_UI_H
++#define EXAMPLE_CALL_UI_H
++
++#include "gm_plugin_lvgl_api.h"
++#include "gm_plugin_system_events.h"
++
++/* Cooperative example policy, not a Host drawing restriction. Raw framebuffer
++ * writers must also check active before touching pixels. Loops and BT stay live. */
++typedef struct {
++    const gm_plugin_host_api_t *host;
++    const gm_plugin_system_events_extension_api_t *events;
++    gm_plugin_lvgl_obj_t *root;
++    bool active;
++    bool redraw_pending;
++} example_call_ui_t;
++
++static void example_call_ui_event(void *context,
++                                   const gm_plugin_system_event_t *event)
++{
++    example_call_ui_t *state = context;
++    if (event == NULL || event->struct_size < sizeof(*event) ||
++        event->type != GM_PLUGIN_SYSTEM_EVENT_CALL_UI ||
++        state->active == event->active) return;
++    state->active = event->active;
++    if (state->root != NULL) {
++        const gm_plugin_lvgl_api_t *ui = state->host->graphics.lvgl;
++        if (event->active)
++            ui->obj_add_flag(state->root, GM_PLUGIN_LVGL_FLAG_HIDDEN);
++        else
++            ui->obj_clear_flag(state->root, GM_PLUGIN_LVGL_FLAG_HIDDEN);
++    }
++    if (!event->active) state->redraw_pending = true;
++}
++
++static inline gm_plugin_result_t example_call_ui_start(example_call_ui_t *state)
++{
++    gm_plugin_result_t result;
++    state->active = false;
++    state->redraw_pending = false;
++    state->root = state->host->graphics.lvgl != NULL
++        ? state->host->graphics.lvgl->root_get() : NULL;
++    result = gm_plugin_system_events_get(state->host, &state->events);
++    if (result == GM_PLUGIN_ENOTSUP) return GM_PLUGIN_OK;
++    if (result != GM_PLUGIN_OK) return result;
++    /* Subscription immediately reports an already visible call UI, before
++     * the plugin builds its UI or writes its first framebuffer slice. */
++    return state->events->subscribe(example_call_ui_event, state);
++}
++
++static inline void example_call_ui_stop(example_call_ui_t *state)
++{
++    if (state->events != NULL) state->events->unsubscribe();
++    if (state->active && state->root != NULL)
++        state->host->graphics.lvgl->obj_clear_flag(
++            state->root, GM_PLUGIN_LVGL_FLAG_HIDDEN);
++    state->events = NULL;
++    state->root = NULL;
++    state->active = false;
++    state->redraw_pending = false;
++}
++
++#endif
+diff --git a/GlassSDK/examples/memomind-voice-capture/manifest.json b/GlassSDK/examples/memomind-voice-capture/manifest.json
+new file mode 100644
+index 0000000..0855055
+--- /dev/null
++++ b/GlassSDK/examples/memomind-voice-capture/manifest.json
+@@ -0,0 +1,7 @@
++{
++  "id": "com.rehoboam.memomind-voice-capture",
++  "name": "MemoMind Voice Capture",
++  "version": 1,
++  "abi_version": 256,
++  "version_name": "0.1.0"
++}
+diff --git a/GlassSDK/examples/memomind-voice-capture/memomind-voice-capture.c b/GlassSDK/examples/memomind-voice-capture/memomind-voice-capture.c
+new file mode 100644
+index 0000000..e859782
+--- /dev/null
++++ b/GlassSDK/examples/memomind-voice-capture/memomind-voice-capture.c
+@@ -0,0 +1,75 @@
++#include "call_ui.h"
++
++/* MemoMind Voice Capture 0.1.0: local display only. */
++static example_call_ui_t s_call_ui;
++static const gm_plugin_lvgl_api_t *s_ui;
++
++static void plugin_stop(void *context)
++{
++    (void)context;
++    gm_plugin_lvgl_obj_t *root = s_call_ui.root;
++    example_call_ui_stop(&s_call_ui);
++    if (root != NULL) s_ui->obj_clean(root);
++}
++
++static gm_plugin_result_t plugin_start(void *context)
++{
++    gm_plugin_result_t result;
++    gm_plugin_lvgl_obj_t *title;
++    gm_plugin_lvgl_obj_t *status;
++    (void)context;
++    result = example_call_ui_start(&s_call_ui);
++    if (result != GM_PLUGIN_OK) {
++        plugin_stop(NULL);
++        return result;
++    }
++    if (s_call_ui.root == NULL) {
++        plugin_stop(NULL);
++        return GM_PLUGIN_ESTATE;
++    }
++    title = s_ui->label_create(s_call_ui.root);
++    status = s_ui->label_create(s_call_ui.root);
++    if (title == NULL || status == NULL) {
++        plugin_stop(NULL);
++        return GM_PLUGIN_ENOMEM;
++    }
++    s_ui->label_set_text(title, "Hello World");
++    s_ui->obj_align(title, GM_PLUGIN_LVGL_ALIGN_CENTER, 0, -24);
++    s_ui->label_set_text(status, "SDK Ready");
++    s_ui->obj_align(status, GM_PLUGIN_LVGL_ALIGN_CENTER, 0, 24);
++    return GM_PLUGIN_OK;
++}
++
++gm_plugin_result_t gm_plugin_entry(const gm_plugin_host_api_t *host,
++                                    gm_plugin_descriptor_t *plugin)
++{
++    const gm_plugin_lvgl_api_t *ui;
++    if (host == NULL || plugin == NULL ||
++        host->struct_size < GM_PLUGIN_HOST_API_MIN_SIZE ||
++        !GM_PLUGIN_VERSION_COMPATIBLE(host->abi_version, GM_PLUGIN_ABI_MIN_VERSION) ||
++        plugin->struct_size < GM_PLUGIN_DESCRIPTOR_MIN_SIZE)
++        return GM_PLUGIN_EVERSION;
++    ui = host->graphics.lvgl;
++    if (ui == NULL || ui->struct_size < GM_PLUGIN_LVGL_API_MIN_SIZE ||
++        !GM_PLUGIN_VERSION_COMPATIBLE(ui->api_version, GM_PLUGIN_LVGL_API_MIN_VERSION))
++        return GM_PLUGIN_EVERSION;
++    if (ui->root_get == NULL || ui->label_create == NULL ||
++        ui->label_set_text == NULL || ui->obj_align == NULL ||
++        ui->obj_clean == NULL || ui->obj_add_flag == NULL ||
++        ui->obj_clear_flag == NULL)
++        return GM_PLUGIN_ENOTSUP;
++    s_ui = ui;
++    s_call_ui.host = host;
++    /* Preserve the Host's descriptor capacity; initialize all callbacks. */
++    plugin->abi_version = GM_PLUGIN_ABI_MIN_VERSION;
++    plugin->context = NULL;
++    plugin->on_load = NULL;
++    plugin->on_start = plugin_start;
++    plugin->on_resume = NULL;
++    plugin->on_loop = NULL;
++    plugin->on_event = NULL;
++    plugin->on_suspend = NULL;
++    plugin->on_stop = plugin_stop;
++    plugin->on_unload = NULL;
++    return GM_PLUGIN_OK;
++}
+diff --git a/validation/reh22/lifecycle.c b/validation/reh22/lifecycle.c
+new file mode 100644
+index 0000000..c1c3c8a
+--- /dev/null
++++ b/validation/reh22/lifecycle.c
+@@ -0,0 +1,74 @@
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++#include "../../GlassSDK/examples/memomind-voice-capture/memomind-voice-capture.c"
++
++static int root, children[2], created, fail_at, cleaned, subscriptions, unsubscribed;
++static bool no_root, hidden, old_host;
++static const char *texts[2];
++static gm_plugin_system_event_callback_t callback;
++static void *callback_context;
++static gm_plugin_lvgl_obj_t *get_root(void) { return no_root ? NULL : (void *)&root; }
++static gm_plugin_lvgl_obj_t *label(gm_plugin_lvgl_obj_t *parent) {
++    assert(parent == (void *)&root);
++    ++created;
++    return created == fail_at ? NULL : (void *)&children[(created-1)%2];
++}
++static void text(gm_plugin_lvgl_obj_t *obj, const char *value) {
++    texts[obj == (void *)&children[0] ? 0 : 1] = value;
++}
++static void align_obj(gm_plugin_lvgl_obj_t *obj, gm_plugin_lvgl_align_t a,
++                      gm_plugin_lvgl_coord_t x, gm_plugin_lvgl_coord_t y) {
++    assert(obj && a == GM_PLUGIN_LVGL_ALIGN_CENTER && x == 0);
++    assert(y == -24 || y == 24);
++}
++static void clean(gm_plugin_lvgl_obj_t *obj) { assert(obj == (void *)&root); ++cleaned; }
++static void hide(gm_plugin_lvgl_obj_t *obj, gm_plugin_lvgl_flag_t flag) {
++    assert(obj == (void *)&root && flag == GM_PLUGIN_LVGL_FLAG_HIDDEN); hidden = true;
++}
++static void show(gm_plugin_lvgl_obj_t *obj, gm_plugin_lvgl_flag_t flag) {
++    assert(obj == (void *)&root && flag == GM_PLUGIN_LVGL_FLAG_HIDDEN); hidden = false;
++}
++static void notify(bool active) {
++    gm_plugin_system_event_t e = {.struct_size=sizeof(e),
++        .type=GM_PLUGIN_SYSTEM_EVENT_CALL_UI, .active=active};
++    callback(callback_context, &e);
++}
++static gm_plugin_result_t subscribe(gm_plugin_system_event_callback_t cb, void *ctx) {
++    ++subscriptions; callback=cb; callback_context=ctx; notify(true); return GM_PLUGIN_OK;
++}
++static void unsubscribe(void) { ++unsubscribed; callback=NULL; }
++static gm_plugin_system_events_extension_api_t events = {subscribe, unsubscribe};
++static gm_plugin_result_t discover(gm_plugin_extension_id_t id, const void **api) {
++    assert(id == GM_PLUGIN_EXTENSION_SYSTEM_EVENTS);
++    *api = old_host ? NULL : &events;
++    return old_host ? GM_PLUGIN_ENOTSUP : GM_PLUGIN_OK;
++}
++int main(void) {
++    gm_plugin_lvgl_api_t ui = {.struct_size=sizeof(ui), .api_version=GM_PLUGIN_LVGL_API_MIN_VERSION,
++        .root_get=get_root, .label_create=label, .label_set_text=text,
++        .obj_align=align_obj, .obj_clean=clean, .obj_add_flag=hide, .obj_clear_flag=show};
++    gm_plugin_host_api_t host = {.struct_size=sizeof(host), .abi_version=GM_PLUGIN_ABI_MIN_VERSION,
++        .graphics={.lvgl=&ui}, .extension_get=discover};
++    gm_plugin_descriptor_t p = {.struct_size=sizeof(p)};
++    assert(gm_plugin_entry(NULL,&p)==GM_PLUGIN_EVERSION);
++    host.abi_version=0; assert(gm_plugin_entry(&host,&p)==GM_PLUGIN_EVERSION);
++    host.abi_version=GM_PLUGIN_ABI_MIN_VERSION;
++    ui.label_create=NULL; assert(gm_plugin_entry(&host,&p)==GM_PLUGIN_ENOTSUP); ui.label_create=label;
++    assert(gm_plugin_entry(&host,&p)==GM_PLUGIN_OK);
++    assert(p.struct_size==sizeof(p) && created==0 && !callback);
++    assert(p.on_start(NULL)==GM_PLUGIN_OK && hidden);
++    assert(strcmp(texts[0],"Hello World")==0 && strcmp(texts[1],"SDK Ready")==0);
++    notify(false); assert(!hidden); notify(true); assert(hidden);
++    p.on_stop(NULL); assert(!hidden && !callback && cleaned==1);
++    created=0; fail_at=2;
++    assert(p.on_start(NULL)==GM_PLUGIN_ENOMEM && !callback && !hidden && cleaned==2);
++    fail_at=0; no_root=true;
++    assert(p.on_start(NULL)==GM_PLUGIN_ESTATE && !callback);
++    no_root=false; old_host=true; created=0;
++    assert(p.on_start(NULL)==GM_PLUGIN_OK && !callback); p.on_stop(NULL);
++    old_host=false; created=0;
++    assert(p.on_start(NULL)==GM_PLUGIN_OK); p.on_stop(NULL);
++    assert(subscriptions==unsubscribed);
++    puts("PASS: Host rejection, exact text, call UI yield/restore, cleanup after partial start, missing root, optional-extension fallback, restart");
++}
+-- 
+2.43.0
+

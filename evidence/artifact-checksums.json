@@ -1,0 +1,18 @@
+{
+  "manifest.json": {
+    "bytes": 151,
+    "sha256": "fbc796ef218bf6e5464085d41429f7f59b130220f4a62b2b941aea8a6b64a173"
+  },
+  "memomind-voice-capture.review-source.enc": {
+    "bytes": 58021,
+    "sha256": "f9dc4c5e133484e303a9f80a2b126f1e20d94b67d0279ce21a7c9cd32579b3d3"
+  },
+  "memomind-voice-capture.review.json": {
+    "bytes": 453,
+    "sha256": "85a000091793dc9b6bb3f201cf43eff96c83369d49aaa538bf736f0d1c671807"
+  },
+  "memomind-voice-capture.gmp": {
+    "bytes": 964,
+    "sha256": "789d3ee1b3233950cf912a190229f6a5be9508bfac1fa70732ad88fe414825a8"
+  }
+}

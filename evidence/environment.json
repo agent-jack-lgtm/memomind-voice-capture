@@ -1,0 +1,11 @@
+{
+  "sdk_commit": "fc11250cc2e302977df60338089f3c4c2400d8cf",
+  "source_commit": "0e2a03fce0f34a0206d08b9b2dd486ae66102cff",
+  "platform": "Linux-7.2.6-76070206-generic-x86_64-with-glibc2.39",
+  "python": "Python 3.12.3",
+  "gcc": "riscv-none-elf-gcc (xPack GNU RISC-V Embedded GCC x86_64) 15.2.0",
+  "native_gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "studio_available": false,
+  "simulator_validated": false,
+  "device_validated": false
+}

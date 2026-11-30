@@ -1,0 +1,5 @@
+cffi==2.1.1
+cmake==3.31.6
+ninja==1.11.1.4
+pycparser==3.12
+PyNaCl==1.6.2

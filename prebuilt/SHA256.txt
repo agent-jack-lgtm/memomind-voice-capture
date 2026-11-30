@@ -1,0 +1,1 @@
+34e49e5fd2794e6c023924bfd2ab34e23d13cbcefe1ab9d440a488f4d5ceb4a0  memomind-voice-capture-0.1.0-build.zip
