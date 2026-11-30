@@ -7,7 +7,7 @@ Native package revision is `1`; semantic version is `0.1.0`.
 ## Import the existing build on Windows
 
 1. Download this repository with **Code > Download ZIP**, then extract it.
-2. Open PowerShell in the extracted directory and run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Extract-Build.ps1`. The script only decodes the included build ZIP, verifies SHA-256 and extracts it locally.
+2. Open PowerShell in the extracted directory and run `.\Extract-Build.ps1`. The script verifies the decoded ZIP against the published SHA-256 before writing and extracting it locally.
 3. In the official MemoMind Desktop Studio select **Import package**, then choose `prebuilt/import/memomind-voice-capture.gmp`. Keep its matching review files and `manifest.json` beside it. Leave the phone component disabled/unselected.
 4. Preview both labels and stop/start. Use Studio's official export/QR workflow to install through the MemoMind App. The included build ZIP is a transfer archive; it is **not** a Studio-exported installation ZIP.
 
@@ -48,7 +48,7 @@ gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I GlassSDK/incl
 ## Verification and limits
 
 Official LVGL example build, application build and native mock-Host lifecycle checks passed on Linux. Logs and environment versions are in `evidence/`. Public logs replace the local SDK checkout path with `<sdk-workspace>`.
-Windows build commands follow the SDK documentation; they were not executed on this Linux host. The extraction script has not been run on Windows here; encoded ZIP bytes and all extracted checksums were verified with Python.
+Windows build commands follow the SDK documentation; they were not executed on this Linux host. The extraction script was exercised in PowerShell 7 on Linux, including a path with spaces and brackets and rejection of corrupted input. Windows PowerShell and Desktop Studio remain untested.
 Simulator display and physical-glasses execution remain unverified. No installation QR or official Studio-exported installation ZIP is claimed. Scope ends at v0.1.
 
 The original source README/patch preserve the first build record. This root README describes the subsequent Windows handoff.
